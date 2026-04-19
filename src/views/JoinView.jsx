@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { getSession, getPlayers, addPlayer, claimPlayer } from '../lib/supabase'
+import { getSession, getPlayers, addPlayer, claimPlayer, supabase } from '../lib/supabase'
 import { generateToken } from '../lib/gameEngine'
 import { PLAYER_COLORS, COLORS } from '../lib/constants'
 
@@ -26,8 +26,17 @@ export default function JoinView() {
     load()
   }, [sessionId])
 
-  const takenColors   = players.map(p => p.color)
-  const availColors   = PLAYER_COLORS.filter(c => !takenColors.includes(c))
+  useEffect(() => {
+    const ch = supabase.channel(`join_${sessionId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'players', filter: `session_id=eq.${sessionId}` },
+        () => getPlayers(sessionId).then(setPlayers))
+      .subscribe()
+    return () => supabase.removeChannel(ch)
+  }, [sessionId])
+
+  useEffect(() => {
+    if (color && (colorCounts[color] || 0) >= COLORS[color].players) setColor('')
+  }, [players])
 
   async function handleJoin() {
     if (!name.trim() || !color) return
@@ -43,6 +52,11 @@ export default function JoinView() {
       setError(e.message.includes('unique') ? 'That name is already taken.' : 'Failed to join. Try again.')
     } finally { setSubmitting(false) }
   }
+
+  const colorCounts = {}
+  players.filter(p => !p.is_host).forEach(p => {
+    colorCounts[p.color] = (colorCounts[p.color] || 0) + 1
+  })
 
   if (loading) return <div className="loading">Loading…</div>
 
@@ -61,26 +75,27 @@ export default function JoinView() {
           <label className="label">Pick Your Color</label>
           <div className="color-picker">
             {PLAYER_COLORS.map(c => {
-              const taken = takenColors.includes(c)
+              const count = colorCounts[c] || 0
+              const cap   = COLORS[c].players
+              const full  = count >= cap
               return (
                 <button key={c}
-                  className={`color-option color-${c} ${color === c ? 'selected' : ''} ${taken ? 'taken' : ''}`}
+                  className={`color-option color-${c} ${color === c ? 'selected' : ''} ${full ? 'taken' : ''}`}
                   style={{ background: COLORS[c]?.hex }}
-                  onClick={() => !taken && setColor(c)}
-                  disabled={taken}>
+                  onClick={() => { if (!full) setColor(c) }}>
                   {COLORS[c]?.label}
-                  {taken && ' ✗'}
+                  <span style={{ opacity: 0.7, fontSize: '0.75em', marginLeft: '0.3em' }}>
+                    {count}/{cap}
+                  </span>
                 </button>
               )
             })}
           </div>
 
-          {availColors.length === 0 && <p className="error-msg">All colors taken!</p>}
-
           {error && <p className="error-msg">{error}</p>}
 
           <button className="btn btn-primary" onClick={handleJoin}
-            disabled={submitting || !name.trim() || !color || availColors.length === 0}>
+            disabled={submitting || !name.trim() || !color}>
             {submitting ? 'Joining…' : 'Join Game'}
           </button>
         </div>
