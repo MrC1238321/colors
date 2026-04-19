@@ -13,6 +13,7 @@ export default function JoinView() {
   const [color, setColor]           = useState('')
   const [loading, setLoading]       = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [rejoining, setRejoining]   = useState(null)
   const [error, setError]           = useState('')
 
   useEffect(() => {
@@ -33,6 +34,20 @@ export default function JoinView() {
       .subscribe()
     return () => supabase.removeChannel(ch)
   }, [sessionId])
+
+  async function handleRejoin(player) {
+    setRejoining(player.id)
+    try {
+      const token = generateToken()
+      await claimPlayer(player.id, player.display_name, token)
+      localStorage.setItem(`player_id_${sessionId}`, player.id)
+      localStorage.setItem(`player_token_${sessionId}`, token)
+      navigate(`/play/${sessionId}`)
+    } catch {
+      setError('Could not rejoin. Try again.')
+      setRejoining(null)
+    }
+  }
 
   async function handleJoin() {
     if (!name.trim() || !color) return
@@ -83,12 +98,20 @@ export default function JoinView() {
           </button>
         </div>
 
-        <div className="join-players">
-          <p className="muted">Already joined ({players.filter(p => !p.is_host).length}):</p>
-          {players.filter(p => !p.is_host).map(p => (
-            <span key={p.id} className={`joined-chip color-${p.color}`}>{p.display_name}</span>
-          ))}
-        </div>
+        {players.filter(p => !p.is_host).length > 0 && (
+          <div className="join-players">
+            <p className="muted">Already in this game? Tap your name to rejoin:</p>
+            {players.filter(p => !p.is_host).map(p => (
+              <button key={p.id}
+                className={`joined-chip color-${p.color}`}
+                style={{ background: 'none', cursor: 'pointer' }}
+                onClick={() => handleRejoin(p)}
+                disabled={!!rejoining}>
+                {rejoining === p.id ? '…' : p.display_name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
