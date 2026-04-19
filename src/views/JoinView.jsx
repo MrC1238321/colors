@@ -34,10 +34,6 @@ export default function JoinView() {
     return () => supabase.removeChannel(ch)
   }, [sessionId])
 
-  useEffect(() => {
-    if (color && (colorCounts[color] || 0) >= COLORS[color].players) setColor('')
-  }, [players])
-
   async function handleJoin() {
     if (!name.trim() || !color) return
     setSubmitting(true); setError('')
@@ -52,11 +48,6 @@ export default function JoinView() {
       setError(e.message.includes('unique') ? 'That name is already taken.' : 'Failed to join. Try again.')
     } finally { setSubmitting(false) }
   }
-
-  const colorCounts = {}
-  players.filter(p => !p.is_host).forEach(p => {
-    colorCounts[p.color] = (colorCounts[p.color] || 0) + 1
-  })
 
   if (loading) return <div className="loading">Loading…</div>
 
@@ -74,22 +65,14 @@ export default function JoinView() {
 
           <label className="label">Pick Your Color</label>
           <div className="color-picker">
-            {PLAYER_COLORS.map(c => {
-              const count = colorCounts[c] || 0
-              const cap   = COLORS[c].players
-              const full  = count >= cap
-              return (
-                <button key={c}
-                  className={`color-option color-${c} ${color === c ? 'selected' : ''} ${full ? 'taken' : ''}`}
-                  style={{ background: COLORS[c]?.hex }}
-                  onClick={() => { if (!full) setColor(c) }}>
-                  {COLORS[c]?.label}
-                  <span style={{ opacity: 0.7, fontSize: '0.75em', marginLeft: '0.3em' }}>
-                    {count}/{cap}
-                  </span>
-                </button>
-              )
-            })}
+            {PLAYER_COLORS.map(c => (
+              <button key={c}
+                className={`color-option color-${c} ${color === c ? 'selected' : ''}`}
+                style={{ background: COLORS[c]?.hex }}
+                onClick={() => setColor(c)}>
+                {COLORS[c]?.label}
+              </button>
+            ))}
           </div>
 
           {error && <p className="error-msg">{error}</p>}
